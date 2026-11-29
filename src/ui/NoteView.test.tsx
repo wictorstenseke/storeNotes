@@ -101,7 +101,7 @@ describe('editing', () => {
     expect(add()).toBeNull();
     await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
     await user.click(screen.getByRole('checkbox', { name: 'Markera C' }));
-    await waitFor(() => expect(add()).toHaveTextContent('Lägg till'), { timeout: 3000 });
+    expect(add()).toHaveTextContent('Lägg till');
     await user.click(add()!);
     expect(document.activeElement).toBe(fields()[0]);
     await user.keyboard('Z');
@@ -127,51 +127,19 @@ describe('editing', () => {
 });
 
 describe('checking off', () => {
-  // A toggled line stays put for a moment (SETTLE_MS) before it changes group.
-  const settled = { timeout: 3000 };
-
   it('moves a checked item to Done and back when the Done item is tapped', async () => {
     const { user } = await setup(seedAC);
     await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
-    await waitFor(() => expect(lines()).toEqual(['C']), settled);
+    expect(lines()).toEqual(['C']);
     await user.click(screen.getByRole('checkbox', { name: 'Avmarkera A' }));
-    await waitFor(() => expect(lines()).toEqual(['A', 'C']), settled);
+    expect(lines()).toEqual(['A', 'C']);
     expect(screen.queryByRole('checkbox', { name: 'Avmarkera A' })).toBeNull();
-  });
-
-  it('keeps a checked line in place, ticked, until the taps stop', async () => {
-    const { store, user } = await setup(seedAC);
-    await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
-    expect(store.getState().items.find((i) => i.text === 'A')?.checked).toBe(true);
-    expect(lines()).toEqual(['A', 'C']);
-    expect(screen.getByRole('checkbox', { name: 'Avmarkera A' })).toBeChecked();
-  });
-
-  it('unchecks a line again when it is tapped before it has moved', async () => {
-    const { store, user } = await setup(seedAC);
-    await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Avmarkera A' }));
-    expect(store.getState().items.find((i) => i.text === 'A')?.checked).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    expect(lines()).toEqual(['A', 'C']);
-  });
-
-  it('keeps an unchecked Done line in place until the taps stop', async () => {
-    const { store, user } = await setup(seedAC);
-    act(() => {
-      for (const item of store.getState().items) store.getState().checkItem(item.id, null);
-    });
-    await user.click(screen.getByRole('checkbox', { name: 'Avmarkera A' }));
-    expect(store.getState().items.find((i) => i.text === 'A')?.checked).toBe(false);
-    expect(lines()).toEqual([]);
-    expect(screen.getByRole('checkbox', { name: 'Markera A' })).not.toBeChecked();
-    await waitFor(() => expect(lines()).toEqual(['A']), settled);
   });
 
   it('clears Done items after asking', async () => {
     const { store, user } = await setup(seedAC);
     await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
-    await user.click(await screen.findByRole('button', { name: 'Rensa klara' }, settled));
+    await user.click(screen.getByRole('button', { name: 'Rensa klara' }));
     expect(store.getState().items).toHaveLength(2);
     await user.click(await screen.findByRole('button', { name: 'Rensa' }));
     expect(store.getState().items.map((i) => i.text)).toEqual(['C']);
@@ -181,7 +149,7 @@ describe('checking off', () => {
   it('backs out of clearing with Avbryt', async () => {
     const { store, user } = await setup(seedAC);
     await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
-    await user.click(await screen.findByRole('button', { name: 'Rensa klara' }, settled));
+    await user.click(screen.getByRole('button', { name: 'Rensa klara' }));
     await user.click(await screen.findByRole('button', { name: 'Avbryt' }));
     expect(store.getState().items).toHaveLength(2);
   });
