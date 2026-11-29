@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { MOTION } from './motion';
+import { SLIDE_MS } from './motion';
 
 type Places = { tops: Map<HTMLElement, number>; height: number };
 
@@ -31,39 +31,81 @@ const still = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+type Slide = {
+  list: HTMLElement;
+  // How far from its place each moved line starts.
+  rows: Map<HTMLElement, number>;
+  height: { from: number; to: number } | null;
+  started: number;
+  frame: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+};
+
+// How much of the way is left: 1 at the start, 0 once the lines are in place. Eases out.
+const left = (slide: Slide, now: number) => {
+  const t = Math.min(1, Math.max(0, (now - slide.started) / SLIDE_MS));
+  return (1 - t) ** 2;
+};
+
+const heightAt = ({ from, to }: { from: number; to: number }, rest: number) => to + (from - to) * rest;
+
+// Ordinary inline styles, cleared when the lines are in place.
+function draw(slide: Slide, rest: number) {
+  for (const [row, shift] of slide.rows) row.style.translate = rest > 0 ? `0 ${shift * rest}px` : '';
+  if (slide.height) slide.list.style.height = rest > 0 ? `${heightAt(slide.height, rest)}px` : '';
+}
+
 // Slides the lines of a list to their new places when one is added, removed or
-// moved, fades a new one in, and lets what follows the list slide along.
+// moved, and lets what follows the list slide along.
 //
-// It only ever animates lines that are in the list, and a line that left is
-// gone at once. The library this replaces put a removed line back in the page
-// to fade it out and took it away when the fade finished. A fade that was cut
-// short (a hold on another line starts a drag, which stops the animations) left
-// that copy in the page for good: drawn ticked on top of the line that had
-// moved into its place, with taps falling through to the line underneath. It
-// also scrolled the window, which the fixed app shell must never be.
+// The slide is a plain style written every frame, not an animation handed to
+// the browser. A transform animation is drawn by the system compositor, apart
+// from the page, and on iPhone the two came apart: after the app was opened or
+// brought back, lines stayed drawn where they had been while taps went to
+// where they really were, so pressing one line ticked another a few lines
+// down, until the app was restarted. A style the page sets itself is both what
+// is drawn and what is pressed. Nothing is faded for the same reason, and a
+// line that left the list is gone at once: the library used before put it back
+// in the page to fade it out, and it stayed there if the fade never finished.
 export function useSlide<T extends HTMLElement>() {
   const list = useRef<T | null>(null);
   const places = useRef<{ of: T; last: Places } | null>(null);
   const paused = useRef(false);
-  const moving = useRef(new WeakMap<Element, Animation>());
+  const sliding = useRef<Slide | null>(null);
 
-  const ref = useCallback((el: T | null) => {
-    list.current = el;
-    if (!el) return;
-    // A line that grows or shrinks (its text wraps) moves the ones below it
-    // without the list changing, so follow sizes too.
-    const sizes =
-      typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(() => {
-            places.current = { of: el, last: measure(el) };
-          });
-    sizes?.observe(el);
-    return () => {
-      sizes?.disconnect();
-      list.current = null;
-    };
+  // Ends the slide where it is and puts every line in its place. Returns what was cut short.
+  const stop = useCallback(() => {
+    const slide = sliding.current;
+    if (!slide) return null;
+    sliding.current = null;
+    cancelAnimationFrame(slide.frame);
+    clearTimeout(slide.timer);
+    const rest = left(slide, performance.now());
+    draw(slide, 0);
+    return { slide, rest };
   }, []);
+
+  const ref = useCallback(
+    (el: T | null) => {
+      list.current = el;
+      if (!el) return;
+      // A line that grows or shrinks (its text wraps) moves the ones below it
+      // without the list changing, so follow sizes too.
+      const sizes =
+        typeof ResizeObserver === 'undefined'
+          ? null
+          : new ResizeObserver(() => {
+              places.current = { of: el, last: measure(el) };
+            });
+      sizes?.observe(el);
+      return () => {
+        sizes?.disconnect();
+        stop();
+        list.current = null;
+      };
+    },
+    [stop],
+  );
 
   // After every render: only a change in which lines there are, or their order, does anything.
   useLayoutEffect(() => {
@@ -73,52 +115,52 @@ export function useSlide<T extends HTMLElement>() {
       return;
     }
     const before = places.current?.of === el ? places.current.last : null;
-    const rows = [...el.children] as HTMLElement[];
-    if (before && sameLines(rows, before.tops)) return;
+    if (before && sameLines([...el.children] as HTMLElement[], before.tops)) return;
 
     const after = measure(el);
     places.current = { of: el, last: after };
+    // A slide under way carries on from where it has got to.
+    const cut = stop();
     // Nothing to slide from when the list has only just appeared.
-    if (!before || paused.current || typeof el.animate !== 'function' || still()) return;
+    if (!before || paused.current || typeof requestAnimationFrame !== 'function' || still()) return;
 
-    const run = (target: HTMLElement, frames: Keyframe[]) => {
-      moving.current.set(target, target.animate(frames, MOTION));
-    };
-    // Where an interrupted slide had got to, so the next one starts from what is on screen.
-    const interrupt = (target: HTMLElement, side: 'top' | 'height') => {
-      const running = moving.current.get(target);
-      if (running?.playState !== 'running') return null;
-      const drawn = target.getBoundingClientRect()[side];
-      running.cancel();
-      return drawn;
-    };
-
+    const rows = new Map<HTMLElement, number>();
     for (const [row, top] of after.tops) {
       const from = before.tops.get(row);
-      if (from === undefined) {
-        run(row, [{ opacity: 0 }, { opacity: 1 }]);
-        continue;
-      }
-      const drawn = interrupt(row, 'top');
-      const carried = drawn === null ? 0 : drawn - row.getBoundingClientRect().top;
-      const shift = from - top + carried;
-      if (shift !== 0) run(row, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }]);
+      if (from === undefined) continue; // a new line simply appears
+      const shift = from - top + (cut ? (cut.slide.rows.get(row) ?? 0) * cut.rest : 0);
+      if (shift !== 0) rows.set(row, shift);
     }
+    const from = cut?.slide.height ? heightAt(cut.slide.height, cut.rest) : before.height;
+    const height = from === after.height ? null : { from, to: after.height };
+    if (rows.size === 0 && !height) return;
 
-    const height = interrupt(el, 'height') ?? before.height;
-    if (height !== after.height) {
-      run(el, [{ height: `${height}px` }, { height: `${after.height}px` }]);
-    }
+    const slide: Slide = { list: el, rows, height, started: performance.now(), frame: 0, timer: undefined };
+    const step = (now: number) => {
+      if (sliding.current !== slide) return;
+      const rest = left(slide, now);
+      if (rest === 0) stop();
+      else {
+        draw(slide, rest);
+        slide.frame = requestAnimationFrame(step);
+      }
+    };
+    sliding.current = slide;
+    // Before the browser paints, so the lines are first seen where they were.
+    draw(slide, 1);
+    slide.frame = requestAnimationFrame(step);
+    // Frames stop coming while the app is in the background. The lines must not wait for them.
+    slide.timer = setTimeout(() => {
+      if (sliding.current === slide) stop();
+    }, SLIDE_MS + 120);
   });
 
   // dnd-kit moves the lines itself while one is dragged, and they are already
   // in place when it is dropped.
   const pause = useCallback(() => {
     paused.current = true;
-    const el = list.current;
-    if (!el) return;
-    for (const target of [el, ...el.children]) moving.current.get(target)?.cancel();
-  }, []);
+    stop();
+  }, [stop]);
   const resume = useCallback(() => {
     paused.current = false;
   }, []);

@@ -29,7 +29,6 @@ import { STORES, getStore } from '../domain/stores';
 import type { Item, Section } from '../domain/types';
 import { useNote, useNoteStore } from '../state/context';
 import { useUi } from '../state/uiStore';
-import { aimedBeforeMove, linesMoved } from './aim';
 import { useSeen } from './useSeen';
 import { DoneGroup } from './DoneGroup';
 import { DragGhost, useDragGhost } from './DragGhost';
@@ -228,7 +227,6 @@ export function SectionView({ section }: { section: Section }) {
     settle.current = setTimeout(() => setKept(new Map()), SETTLE_MS);
   };
   const toggle = (id: string, from: Kept['from']) => {
-    if (aimedBeforeMove()) return;
     const item = note.items.find((i) => i.id === id);
     if (!item) return;
     keep(item, from);
@@ -257,16 +255,6 @@ export function SectionView({ section }: { section: Section }) {
     () => new Set(done.filter((i) => !checkedIds.has(i.id)).map((i) => i.id)),
     [done, checkedIds],
   );
-
-  // Lines changed place (some settled, someone else's change arrived, a category
-  // re-sorted one): the next tap may have been aimed at where they were.
-  const shape = `${open.map((i) => i.id).join()}|${done.map((i) => i.id).join()}`;
-  const lastShape = useRef(shape);
-  useLayoutEffect(() => {
-    if (lastShape.current === shape) return;
-    lastShape.current = shape;
-    linesMoved();
-  }, [shape]);
 
   const manual = order === null;
   const slide = useSlide<HTMLDivElement>();

@@ -11,19 +11,7 @@ import { makeStore } from '../test/helpers';
 import { NoteView } from './NoteView';
 import { SettingsSheet } from './SettingsSheet';
 
-// Lines settle quickly here. A tap right after they moved is taken, as before,
-// unless a test sets how long it should be dropped for.
-const motion = vi.hoisted(() => ({ aim: 0 }));
-vi.mock('./motion', async (original) => ({
-  ...(await original<typeof import('./motion')>()),
-  SETTLE_MS: 150,
-  get AIM_MS() {
-    return motion.aim;
-  },
-}));
-
 beforeEach(() => {
-  motion.aim = 0;
   useUi.setState({
     focusId: null,
     hold: null,
@@ -164,36 +152,8 @@ describe('checking off', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
     await user.click(screen.getByRole('checkbox', { name: 'Avmarkera A' }));
     expect(store.getState().items.find((i) => i.text === 'A')?.checked).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(lines()).toEqual(['A', 'C']);
-  });
-
-  // C has slid up to where A was: a tap arriving now was aimed at A.
-  it('drops a tap that lands just as the lines have moved, and takes the next one', async () => {
-    motion.aim = 400;
-    const { store, user } = await setup(seedAC);
-    const checked = (text: string) => store.getState().items.find((i) => i.text === text)?.checked;
-    await user.click(screen.getByRole('checkbox', { name: 'Markera A' }));
-    await waitFor(() => expect(lines()).toEqual(['C']), settled);
-    await user.click(screen.getByRole('checkbox', { name: 'Markera C' }));
-    expect(checked('C')).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    await user.click(screen.getByRole('checkbox', { name: 'Markera C' }));
-    expect(checked('C')).toBe(true);
-  });
-
-  it('drops a tap in the done group too, when a change from elsewhere moved the lines', async () => {
-    motion.aim = 400;
-    const { store, user } = await setup((note, sectionId) => note.addItems(sectionId, ['A', 'B', 'C']));
-    const item = (text: string) => store.getState().items.find((i) => i.text === text)!;
-    act(() => store.getState().checkItem(item('A').id, null));
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    // The other phone ticks B: it joins the done group above A.
-    act(() => store.getState().checkItem(item('B').id, null));
-    await user.click(screen.getByRole('checkbox', { name: 'Avmarkera A' }));
-    expect(item('A').checked).toBe(true);
-    await user.click(screen.getByRole('checkbox', { name: 'Markera C' }));
-    expect(item('C').checked).toBe(false);
   });
 
   it('keeps an unchecked Done line in place until the taps stop', async () => {
