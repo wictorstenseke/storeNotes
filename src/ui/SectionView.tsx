@@ -21,7 +21,6 @@ import {
 import { ChevronRightIcon } from 'lucide-react';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { effectiveOrder } from '../domain/learning';
 import { rangeIds, toggleId } from '../domain/selection';
 import { sortDone, sortOpen } from '../domain/sort';
@@ -30,12 +29,14 @@ import { STORES, getStore } from '../domain/stores';
 import type { Item, Section } from '../domain/types';
 import { useNote, useNoteStore } from '../state/context';
 import { useUi } from '../state/uiStore';
+import { aimedBeforeMove, linesMoved } from './aim';
 import { useSeen } from './useSeen';
 import { DoneGroup } from './DoneGroup';
 import { DragGhost, useDragGhost } from './DragGhost';
 import { ItemLine } from './ItemLine';
-import { MOTION, SETTLE_MS } from './motion';
+import { SETTLE_MS } from './motion';
 import { SectionMenu } from './SectionMenu';
+import { useSlide } from './useSlide';
 
 // Where a just-toggled line is shown until it settles, and the check time it sorted by.
 type Kept = { from: 'open' | 'done'; checkedAt: string | null };
@@ -227,6 +228,7 @@ export function SectionView({ section }: { section: Section }) {
     settle.current = setTimeout(() => setKept(new Map()), SETTLE_MS);
   };
   const toggle = (id: string, from: Kept['from']) => {
+    if (aimedBeforeMove()) return;
     const item = note.items.find((i) => i.id === id);
     if (!item) return;
     keep(item, from);
@@ -256,19 +258,29 @@ export function SectionView({ section }: { section: Section }) {
     [done, checkedIds],
   );
 
+  // Lines changed place (some settled, someone else's change arrived, a category
+  // re-sorted one): the next tap may have been aimed at where they were.
+  const shape = `${open.map((i) => i.id).join()}|${done.map((i) => i.id).join()}`;
+  const lastShape = useRef(shape);
+  useLayoutEffect(() => {
+    if (lastShape.current === shape) return;
+    lastShape.current = shape;
+    linesMoved();
+  }, [shape]);
+
   const manual = order === null;
-  const [openList, animateOpen] = useAutoAnimate<HTMLDivElement>(MOTION);
+  const slide = useSlide<HTMLDivElement>();
   const sensors = useSensors(
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 6 } }),
   );
 
   const { ghost, lift, drop } = useDragGhost('[data-draggable]');
 
-  // dnd-kit moves rows itself while dragging; pause auto-animate so the two
-  // do not animate the same rows.
+  // dnd-kit moves rows itself while dragging; pause the slide so the two do
+  // not animate the same rows.
   const onDragStart = (event: DragStartEvent) => {
     lift(event);
-    animateOpen(false);
+    slide.pause();
   };
   const onDragEnd = (event: DragEndEvent) => {
     drop();
@@ -277,11 +289,11 @@ export function SectionView({ section }: { section: Section }) {
     const live = open.filter((i) => !checkedIds.has(i.id));
     const to = overId === undefined ? -1 : live.findIndex((i) => i.id === overId);
     if (to >= 0 && overId !== event.active.id) note.moveItem(String(event.active.id), to);
-    requestAnimationFrame(() => animateOpen(true));
+    requestAnimationFrame(slide.resume);
   };
   const onDragCancel = () => {
     drop();
-    animateOpen(true);
+    slide.resume();
   };
 
   // --- Selecting several lines (mouse and keyboard) ---------------------------
@@ -489,7 +501,7 @@ export function SectionView({ section }: { section: Section }) {
           onDragCancel={onDragCancel}
         >
           <SortableContext items={open.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-            <div ref={openList}>
+            <div ref={slide.ref}>
               {open.map((item, index) => (
                 <Row
                   key={item.id}

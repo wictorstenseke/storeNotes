@@ -1,6 +1,5 @@
 import { CheckIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useAutoAnimate } from '@formkit/auto-animate/react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,7 +11,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import type { Item } from '../domain/types';
-import { MOTION } from './motion';
+import { useSlide } from './useSlide';
 import { Button } from '@/components/ui/button';
 
 type Props = {
@@ -24,14 +23,14 @@ type Props = {
 };
 
 export function DoneGroup({ items, unchecked, onToggle, onClear }: Props) {
-  const [list] = useAutoAnimate<HTMLDivElement>(MOTION);
+  const slide = useSlide<HTMLDivElement>();
   // Clearing is confirmed in a dialog, away from the button: the button moves as
   // lines come and go, so a second press in the same place proves nothing.
   const [confirming, setConfirming] = useState(false);
   if (items.length === 0) return null;
   return (
     <div className="mt-2 bg-field/40 py-3 sm:mx-2 sm:rounded-lg">
-      <div ref={list}>
+      <div ref={slide.ref}>
         {items.map((item) => {
           const checked = !unchecked?.has(item.id);
           return (

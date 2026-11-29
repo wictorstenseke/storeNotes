@@ -1,12 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { cleanup } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
-
-// jsdom has no Web Animations API.
-vi.mock('@formkit/auto-animate/react', () => ({
-  useAutoAnimate: () => [() => {}, () => {}],
-}));
+import { afterEach } from 'vitest';
 
 // jsdom has no matchMedia. Light system theme unless a test overrides it.
 if (typeof window !== 'undefined' && !window.matchMedia) {
