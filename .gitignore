@@ -8,3 +8,4 @@ supabase/.temp
 supabase/.branches
 .vercel
 .superpowers
+.DS_Store
