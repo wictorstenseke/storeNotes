@@ -13,7 +13,6 @@ export type StoreDef = { id: string; name: string; baseline: Category[] };
 //   den andra frysen med glass, bär och fryst frukt.
 // Everything for tacos (tacobröd, tacosås, tacokrydda) is in one place, apart
 // from the bread and the other sauces. He did not say where; texmex is a guess.
-// The app adjusts this order from the order items are checked off.
 const WILLYS: Category[] = [
   'produce',
   'bakery',
@@ -52,7 +51,7 @@ const WILLYS: Category[] = [
 //   och grönt; mejeri och kylda drycker; efter mejeriet hygien och städgrejer,
 //   djur nära där; godis och glassfrys; sist drycken och snacks.
 // He did not mention the lines marked "guess"; they sit where they most
-// plausibly are and move as the app learns.
+// plausibly are.
 const ICA: Category[] = [
   'produce',
   'baby', // corrected: in the same area as fruit and veg, right after

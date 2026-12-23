@@ -38,7 +38,7 @@ describe('flush', () => {
     const a = await client(remote, 'a');
     const section = a.s().addSection('Grocery List');
     const item = a.s().addItem(section, 'Milk');
-    a.s().checkItem(item, null);
+    a.s().checkItem(item);
     await a.settle();
     expect(remote.sent.map((m) => `${m.table}:${m.kind}`)).toEqual([
       'sections:insert',
@@ -202,7 +202,7 @@ describe('two devices', () => {
     await b.engine.refetch();
     await b.s().reload();
 
-    a.s().checkItem(item, null);
+    a.s().checkItem(item);
     b.s().setItemText(item, 'Milk');
     await a.settle();
     await b.settle();
@@ -299,7 +299,7 @@ describe('ordering of sync steps', () => {
     });
     const refetching = a.engine.refetch(); // the snapshot is taken now: Milk unchecked
     await pause();
-    a.s().checkItem(item, null);
+    a.s().checkItem(item);
     await a.settle(); // sent, acknowledged and echoed while the fetch is still out
     remote.fetchGate = null;
     open();

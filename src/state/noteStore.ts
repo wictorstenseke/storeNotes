@@ -1,9 +1,9 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Category } from '../domain/categories';
-import { baselineScores, learnFromDone } from '../domain/learning';
 import { newId as defaultNewId } from '../domain/newId';
 import { positionBetween } from '../domain/position';
 import { byManual, sortOpen } from '../domain/sort';
+import { baselineScores } from '../domain/storeOrder';
 import { STORES, type StoreDef } from '../domain/stores';
 import type { Item, Section, StoreOrder } from '../domain/types';
 import type { LocalDb, Mutation } from '../sync/localDb';
@@ -25,7 +25,7 @@ export type NoteActions = {
   addItems(sectionId: string, texts: string[]): string[];
   setItemText(id: string, text: string): void;
   setCategory(id: string, category: Category, forText: string): void;
-  checkItem(id: string, storeId: string | null): void;
+  checkItem(id: string): void;
   uncheckItem(id: string): void;
   moveItem(id: string, toIndex: number): void;
   deleteItem(id: string): void;
@@ -161,7 +161,6 @@ export function createNoteStore(deps: NoteDeps): NoteStore {
           position: positionBetween(before, after),
           checked: false,
           checked_at: null,
-          checked_store: null,
           category: null,
           updated_at: now(),
           deleted_at: null,
@@ -185,16 +184,16 @@ export function createNoteStore(deps: NoteDeps): NoteStore {
         patchItem(id, { category });
       },
 
-      checkItem: (id, storeId) => {
+      checkItem: (id) => {
         const item = findItem(id);
         if (!item || item.checked) return;
-        patchItem(id, { checked: true, checked_at: now(), checked_store: storeId });
+        patchItem(id, { checked: true, checked_at: now() });
       },
 
       uncheckItem: (id) => {
         const item = findItem(id);
         if (!item || !item.checked) return;
-        patchItem(id, { checked: false, checked_at: null, checked_store: null });
+        patchItem(id, { checked: false, checked_at: null });
       },
 
       moveItem: (id, toIndex) => {
@@ -218,26 +217,14 @@ export function createNoteStore(deps: NoteDeps): NoteStore {
       clearDone: (sectionId) => {
         const done = get().items.filter((i) => i.section_id === sectionId && i.checked);
         if (done.length === 0) return;
-        const current = Object.fromEntries(get().storeOrders.map((o) => [o.store_id, o.scores]));
-        const learned = learnFromDone(done, stores, current);
         const stamp = now();
-        const ops: Op[] = [];
-        const orders = get().storeOrders.filter((o) => !(o.store_id in learned));
-        for (const [store_id, scores] of Object.entries(learned)) {
-          const row: StoreOrder = { list_id: listId(), store_id, scores, updated_at: stamp };
-          orders.push(row);
-          ops.push({ table: 'store_orders', kind: 'upsert', id: store_id, values: { ...row } });
-        }
-        for (const item of done) {
-          ops.push({ table: 'items', kind: 'patch', id: item.id, values: { deleted_at: stamp } });
-        }
         const gone = new Set(done.map((i) => i.id));
-        set({ items: get().items.filter((i) => !gone.has(i.id)), storeOrders: orders });
-        persist(ops);
+        set({ items: get().items.filter((i) => !gone.has(i.id)) });
+        persist(
+          done.map((i): Op => ({ table: 'items', kind: 'patch', id: i.id, values: { deleted_at: stamp } })),
+        );
       },
 
-      // An order set by hand is stored the same way as a learned one (a score
-      // per category), so it syncs and check-offs keep adjusting it.
       setStoreOrder: (storeId, order) => {
         const row: StoreOrder = {
           list_id: listId(),

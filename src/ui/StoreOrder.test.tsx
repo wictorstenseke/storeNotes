@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Category } from '../domain/categories';
 import { CATEGORY_LABELS } from '../domain/categoryLabels';
-import { effectiveOrder } from '../domain/learning';
+import { effectiveOrder } from '../domain/storeOrder';
 import { STORES } from '../domain/stores';
 import { NoteStoreProvider } from '../state/context';
 import { makeStore } from '../test/helpers';

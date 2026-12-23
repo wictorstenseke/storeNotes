@@ -202,13 +202,6 @@ describe('store order', () => {
     expect(await within(grocery).findByText('Ingen butik vald')).toBeInTheDocument();
   });
 
-  it('records the chosen store on a checked item', async () => {
-    const { store, user } = await setup(seedTagged);
-    await chooseStore(user, STORE.name);
-    await user.click(screen.getByRole('checkbox', { name: 'Markera Milk' }));
-    expect(store.getState().items.find((i) => i.text === 'Milk')?.checked_store).toBe(STORE.id);
-  });
-
   it('sorts by store per list: choosing one in a list leaves the others alone', async () => {
     const { store, user } = await setup(seedAC);
     act(() => {

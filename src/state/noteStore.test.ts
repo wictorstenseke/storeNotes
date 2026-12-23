@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Category } from '../domain/categories';
-import { effectiveOrder } from '../domain/learning';
+import { effectiveOrder } from '../domain/storeOrder';
 import { byManual, sortOpen } from '../domain/sort';
 import type { StoreDef } from '../domain/stores';
 import { makeStore } from '../test/helpers';
@@ -73,11 +73,11 @@ describe('items', () => {
   it('checks and unchecks', async () => {
     const ctx = await withSection();
     const a = ctx.s().addItem(ctx.sectionId, 'Milk');
-    ctx.s().checkItem(a, 's1');
-    expect(ctx.s().items[0]).toMatchObject({ checked: true, checked_store: 's1' });
+    ctx.s().checkItem(a);
+    expect(ctx.s().items[0]).toMatchObject({ checked: true });
     expect(ctx.s().items[0].checked_at).not.toBeNull();
     ctx.s().uncheckItem(a);
-    expect(ctx.s().items[0]).toMatchObject({ checked: false, checked_at: null, checked_store: null });
+    expect(ctx.s().items[0]).toMatchObject({ checked: false, checked_at: null });
   });
 
   it('moves an item to a new index', async () => {
@@ -121,7 +121,7 @@ describe('items', () => {
     await ctx.s().idle();
     const before = await ctx.outbox.count();
     ctx.s().setItemText('nope', 'x');
-    ctx.s().checkItem('nope', null);
+    ctx.s().checkItem('nope');
     ctx.s().uncheckItem('nope');
     ctx.s().moveItem('nope', 0);
     ctx.s().deleteItem('nope');
@@ -132,39 +132,25 @@ describe('items', () => {
 });
 
 describe('clearDone', () => {
-  it('learns the store order from the trip and deletes the Done items', async () => {
+  it('deletes the Done items and leaves the store orders alone', async () => {
     const ctx = await withSection();
+    ctx.s().setStoreOrder('s1', ['candy', 'produce', 'other', 'dairy', 'frozen']);
+    const orders = ctx.s().storeOrders;
     const [ice, milk, apple, keep] = ctx.s().addItems(ctx.sectionId, ['Ice', 'Milk', 'Apple', 'Keep']);
     ctx.s().setCategory(ice, 'frozen', 'Ice');
     ctx.s().setCategory(milk, 'dairy', 'Milk');
     ctx.s().setCategory(apple, 'produce', 'Apple');
-    ctx.s().checkItem(ice, 's1');
-    ctx.s().checkItem(milk, 's1');
-    ctx.s().checkItem(apple, 's1');
+    for (const id of [ice, milk, apple]) ctx.s().checkItem(id);
+    await ctx.s().idle();
     ctx.s().clearDone(ctx.sectionId);
 
     expect(ctx.s().items.map((i) => i.id)).toEqual([keep]);
-    expect(ctx.s().storeOrders).toHaveLength(1);
-    expect(ctx.s().storeOrders[0].store_id).toBe('s1');
-    expect(ctx.s().storeOrders[0].scores.produce).toBeCloseTo(0.15);
+    expect(ctx.s().storeOrders).toEqual(orders);
 
     await ctx.s().idle();
-    expect(await ctx.db.store_orders.get(['list-1', 's1'])).toBeDefined();
-    expect(await queued(ctx)).toContain('store_orders:upsert:s1');
-  });
-
-  it('clears Done items it cannot learn from without touching store orders', async () => {
-    const ctx = await withSection();
-    const [a, b, c] = ctx.s().addItems(ctx.sectionId, ['A', 'B', 'C']);
-    ctx.s().setCategory(b, 'dairy', 'B');
-    ctx.s().checkItem(a, 's1');
-    ctx.s().checkItem(b, 'closed-store');
-    ctx.s().checkItem(c, null);
-    ctx.s().clearDone(ctx.sectionId);
-    expect(ctx.s().items).toEqual([]);
-    expect(ctx.s().storeOrders).toEqual([]);
-    await ctx.s().idle();
-    expect(await ctx.db.store_orders.count()).toBe(0);
+    expect((await ctx.db.items.get(ice))?.deleted_at).not.toBeNull();
+    expect(await ctx.db.store_orders.toArray()).toEqual(orders);
+    expect((await queued(ctx)).filter((m) => m.startsWith('store_orders'))).toEqual(['store_orders:upsert:s1']);
   });
 
   it('does nothing when there are no Done items', async () => {
@@ -265,24 +251,5 @@ describe('store order set by hand', () => {
     ctx.s().resetStoreOrder('closed-store');
     await ctx.s().idle();
     expect(await ctx.outbox.count()).toBe(before);
-  });
-
-  it('keeps learning from check-offs, starting from the order set by hand', async () => {
-    const ctx = await withSection();
-    // By hand: frozen first. The trip then checks produce, dairy, frozen in that order.
-    ctx.s().setStoreOrder('s1', ['frozen', 'dairy', 'produce', 'candy', 'other']);
-    const [apple, milk, ice] = ctx.s().addItems(ctx.sectionId, ['Apple', 'Milk', 'Ice']);
-    ctx.s().setCategory(apple, 'produce', 'Apple');
-    ctx.s().setCategory(milk, 'dairy', 'Milk');
-    ctx.s().setCategory(ice, 'frozen', 'Ice');
-    ctx.s().checkItem(apple, 's1');
-    ctx.s().checkItem(milk, 's1');
-    ctx.s().checkItem(ice, 's1');
-    ctx.s().clearDone(ctx.sectionId);
-    const scores = scoresFor(ctx)!;
-    // frozen was 0 by hand and was checked last (1): 0.85 * 0 + 0.15 * 1
-    expect(scores.frozen).toBeCloseTo(0.15);
-    // produce was 0.5 by hand and was checked first (0): 0.85 * 0.5 + 0.15 * 0
-    expect(scores.produce).toBeCloseTo(0.425);
   });
 });

@@ -9,7 +9,7 @@ import type { Outbox } from './outbox';
 // their ids), re-created under `toList` and queued for sending. Each comes
 // along as it is: its own items stay in it. Sections go after
 // `lastPosition`, the last section already in `toList`. The rest of the old
-// list (other sections, learned store order) is dropped; the server keeps it.
+// list (other sections, store order) is dropped; the server keeps it.
 export async function moveSectionsTo(
   db: LocalDb,
   outbox: Outbox,

@@ -18,7 +18,6 @@ export type Item = {
   position: string;
   checked: boolean;
   checked_at: string | null;
-  checked_store: string | null;
   category: Category | null;
   updated_at: string;
   deleted_at: string | null;

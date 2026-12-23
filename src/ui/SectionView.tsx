@@ -21,7 +21,7 @@ import {
 import { ChevronRightIcon } from 'lucide-react';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { effectiveOrder } from '../domain/learning';
+import { effectiveOrder } from '../domain/storeOrder';
 import { rangeIds, toggleId } from '../domain/selection';
 import { sortDone, sortOpen } from '../domain/sort';
 import { sectionStoreId } from '../domain/sectionStore';
@@ -361,7 +361,7 @@ export function SectionView({ section }: { section: Section }) {
       if (target) ui.requestFocus(target.id);
     },
     onExtend: (dir: -1 | 1) => extend(item.id, item.id, dir),
-    onToggle: () => note.checkItem(item.id, activeStore?.id ?? null),
+    onToggle: () => note.checkItem(item.id),
   });
 
   return (

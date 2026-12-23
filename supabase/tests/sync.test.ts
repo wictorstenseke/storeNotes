@@ -91,14 +91,14 @@ describe('sync against Supabase', () => {
     const section = a.s().sections[0].id;
 
     const milk = a.s().addItem(section, 'Mjölk');
-    a.s().checkItem(milk, 'willys');
+    a.s().checkItem(milk);
     await a.push();
     expect(await a.outbox.count()).toBe(0);
     expect(a.rejected).toEqual([]);
 
     const b = await device(bo.client, listId);
     await b.pull();
-    expect(b.s().items.map((i) => [i.text, i.checked, i.checked_store])).toEqual([['Mjölk', true, 'willys']]);
+    expect(b.s().items.map((i) => [i.text, i.checked])).toEqual([['Mjölk', true]]);
   });
 
   it('delivers a change to the other device over Realtime', async () => {
@@ -131,7 +131,7 @@ describe('sync against Supabase', () => {
     await a.push();
     await b.pull();
 
-    a.s().checkItem(item, null);
+    a.s().checkItem(item);
     b.s().setItemText(item, 'Bröd');
     await a.push();
     await b.push();
@@ -164,7 +164,7 @@ describe('sync against Supabase', () => {
     await a.pull();
     const section = a.s().sections[0].id;
     const item = a.s().addItem(section, 'Glass');
-    a.s().checkItem(item, null);
+    a.s().checkItem(item);
     await a.push();
     await b.pull();
     expect(b.s().items.some((i) => i.id === item)).toBe(true);

@@ -8,7 +8,6 @@ export function makeItem(p: Partial<Item> & { id: string }): Item {
     position: 'a0',
     checked: false,
     checked_at: null,
-    checked_store: null,
     category: null,
     updated_at: '2026-10-08T10:00:00.000Z',
     deleted_at: null,

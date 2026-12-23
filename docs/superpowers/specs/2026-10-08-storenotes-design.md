@@ -24,7 +24,6 @@ In v1:
 - Quick-add bar.
 - Two stores defined in code, per-device store picker, sorted view.
 - AI categorisation of items.
-- Learning of store order from check-off order.
 - Accounts, sharing with one other email, live sync, offline cache and queued edits.
 - Installable PWA, used mainly on iPhone.
 
@@ -102,7 +101,7 @@ Assumptions:
 - The editor lists every category by its Swedish name, numbered in walking order, with a few examples where the name alone is unclear.
 - A category is moved by dragging its handle, on phone and computer. Only the handle drags, so the list still scrolls. Arrow up and down on a focused handle move it one step.
 - Every move is saved at once and synced like any other change; there is no save button.
-- An order set by hand is stored the same way as a learned one, so checking items off keeps adjusting it.
+- The order only changes by hand. Checking items off never moves it (learning from check-offs was removed 2026-12-23, it was not useful).
 - `Reset to original order` puts the store back to the order defined in `stores.ts`.
 - Adding, removing or renaming stores, and adding categories, still happen in code.
 
@@ -111,16 +110,6 @@ Assumptions:
 - Checking an item moves it to a dimmed `Done` group at the bottom of its section. Done items are ordered most recently checked first.
 - Tapping a Done item unchecks it and returns it to its place in the list.
 - `Clear done` at the foot of the Done group deletes all Done items in that section.
-
-### Learning
-
-- When an item is checked, the store selected on that device at that moment is recorded on the item.
-- On `Clear done`, before the items are deleted, the Done items that have a store and a category form a trip for that store. If a section's Done items cover more than one store, each store is handled separately.
-- A trip is used only if it has at least three distinct categories.
-- For each category in the trip, its trip rank is the mean check-off index of its items, scaled to 0–1 (first checked = 0, last = 1).
-- Each store keeps a score per category. The starting score is the category's position in the baseline order, scaled to 0–1. After a trip: `score = 0.7 × old score + 0.3 × trip rank`. Categories not in the trip keep their score.
-- The effective order for a store is the categories sorted by score, ties broken by baseline order.
-- Learning uses plain arithmetic, not AI.
 
 ## Visual design
 
@@ -180,7 +169,7 @@ Pure domain logic, no I/O (`src/domain/`):
 | `categories.ts` | The category list and type |
 | `stores.ts` | The two stores and their baseline orders |
 | `sort.ts` | Given items, a store's effective order and the focused item id, return display order for unchecked and Done items |
-| `learning.ts` | Given Done items and current scores, return new scores; given scores and baseline, return effective order |
+| `storeOrder.ts` | Turn an order into scores; given scores and baseline, return effective order |
 | `position.ts` | Generate a position between two neighbours, or at the end |
 | `parseQuickAdd.ts` | Split quick-add text into item texts |
 
@@ -221,7 +210,7 @@ Notes:
 - `items.list_id` duplicates what `section_id` implies, so access rules and Realtime filters are simple.
 - `category` is null until tagged. Changing an item's text sets it back to null.
 - `category_cache.text_key` is the item text lower-cased, trimmed, with runs of whitespace collapsed. The cache is shared across all lists and written only by the Edge Function.
-- The approved outline had a `checkoff_events` table. It is replaced by `checked_at` and `checked_store` on the item: the Done items already hold everything a trip needs, and unchecking an item removes it from the trip with no extra work.
+- `items.checked_store` is unused since learning was removed; the column stays so older cached clients can still write it.
 
 ### Access rules
 
@@ -314,7 +303,7 @@ Client side (`categorizer.ts`):
 Unit tests (Vitest):
 
 - `sort.ts`: manual order, store order, untagged first, ties, focused item does not move, Done ordering.
-- `learning.ts`: trip rank, score update, minimum of three categories, trips for two stores in one section, effective order ties.
+- `storeOrder.ts`: baseline scores, effective order, ties.
 - `position.ts`: between, at end, identical neighbours.
 - `parseQuickAdd.ts`: commas, line breaks, empty parts.
 - `outbox.ts`: patch merging, ordering, retry after failure.

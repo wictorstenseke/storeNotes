@@ -5,7 +5,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import type { Category } from '../domain/categories';
 import { CATEGORY_LABELS } from '../domain/categoryLabels';
-import { effectiveOrder } from '../domain/learning';
+import { effectiveOrder } from '../domain/storeOrder';
 import { STORES, getStore } from '../domain/stores';
 import { useNote, useNoteStore } from '../state/context';
 import { Button } from '@/components/ui/button';
@@ -101,8 +101,7 @@ export function StoreOrderList({ order, onChange }: ListProps) {
 
 type PanelProps = { storeId: string; onStore(id: string): void };
 
-// The order is saved on every move and synced like any other change. Checking
-// items off in the store keeps adjusting it afterwards.
+// The order is saved on every move and synced like any other change.
 export function StoreOrderPanel({ storeId, onStore }: PanelProps) {
   const note = useNoteStore().getState();
   const storeOrders = useNote((s) => s.storeOrders);
